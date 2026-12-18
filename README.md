@@ -1,36 +1,119 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# QuickSeat
 
-## Getting Started
+Exam seat allocation for universities. An admin sets up exam sessions and a student registry. The app then gives every student a random, unique seat number for each sitting. Staff can look up a seat and print the list. Admins can see who changed what.
 
-First, run the development server:
+The code and database still use the original project name, *SIU Exam Seat Allocation System*. The UI calls it QuickSeat.
+
+## What it does
+
+- **Random seating.** Seat numbers come from a cryptographically secure shuffle. Programs are mixed into one pool, so a student's program never predicts their seat.
+- **One seat per student, one student per seat.** The database enforces both rules.
+- **Controlled regeneration.** An invigilator can redo an allocation once per session. An admin can redo it any time, but must give a reason.
+- **Full history.** Every version of an allocation is kept. An audit log records who generated it, when, and why.
+- **Room size.** Set a seat count larger than the class and students spread across the whole room.
+- **Bulk import.** Load students or exam timetables from CSV or XLSX, with a row-by-row preview before anything is saved.
+- **Export.** Download the active allocation as PDF or Excel.
+- **Seat search.** Find any student's seat by name or matric number.
+- **Sign-in.** Email and password, or Google. No self-signup.
+
+## Tech stack
+
+| Area | Choice |
+| --- | --- |
+| Framework | Next.js 16 (App Router, Server Actions), React 19 |
+| Language | TypeScript |
+| Database | PostgreSQL 16, Prisma 7 with the `pg` adapter |
+| Styling | Tailwind CSS 4 |
+| Auth | Signed JWT in an HTTP-only cookie (`jose`), `bcryptjs`, Google OIDC with PKCE |
+| Files | `exceljs` (import and Excel export), `pdfkit` (PDF export) |
+| Validation | `zod` |
+| Tests | Node's built-in test runner with `tsx`, against a real Postgres |
+| Hosting | Vercel, deployed from GitHub Actions |
+
+> **Next.js 16 note.** This version differs from older Next.js releases. For example, `app/proxy.ts` replaces `middleware.ts`. See [`AGENTS.md`](AGENTS.md) and read `node_modules/next/dist/docs/` before changing framework-level code.
+
+## Quick start
+
+You need Node.js 20 or newer, npm, and either PostgreSQL 16 or Docker.
 
 ```bash
+git clone https://github.com/Ndukwopeace/seat-allocation.git
+cd seat-allocation
+npm run env:setup   # creates .env, starts Postgres, migrates, seeds
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open <http://localhost:3000>. Sign in with a seeded account:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Role | Email | Password |
+| --- | --- | --- |
+| Admin | `admin@siu.test` | `AdminPass123!` |
+| Invigilator | `invigilator@siu.test` | `InvigilatorPass123!` |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+These accounts exist for local development only. Never seed them into production.
 
-## Learn More
+Full setup details, manual steps, and troubleshooting are in [docs/development.md](docs/development.md).
 
-To learn more about Next.js, take a look at the following resources:
+## Roles
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Capability | Admin | Invigilator |
+| --- | :---: | :---: |
+| View exams and allocations | yes | yes |
+| View the audit log | yes | no |
+| Search a student's seat | yes | yes |
+| Export PDF / Excel | yes | yes |
+| Generate an allocation | yes | yes |
+| Regenerate | yes, with a reason, no limit | once per session |
+| Create exams, edit rosters | yes | no |
+| Manage students, programs, users | yes | no |
+| Delete an allocation or an exam | yes | no |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Documentation
 
-## Deploy on Vercel
+| Document | Contents |
+| --- | --- |
+| [User guide](docs/user-guide.md) | Day-to-day use, screen by screen |
+| [Allocation rules](docs/allocation-rules.md) | How seats are assigned, versioning, regeneration limits |
+| [Architecture](docs/architecture.md) | Code layout, request flow, auth, design decisions |
+| [Data model](docs/data-model.md) | Tables, relations, constraints |
+| [Import formats](docs/import-formats.md) | CSV/XLSX columns and validation rules |
+| [Development](docs/development.md) | Setup, scripts, testing, conventions |
+| [Deployment](docs/deployment.md) | CI/CD, Vercel, production database, first admin |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Project layout
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+app/            Next.js routes, pages, server actions
+  (app)/        Signed-in area: dashboard, exams, students, search, admin
+  login/        Email/password and Google sign-in
+  proxy.ts      Redirects visitors without a session to /login
+lib/            Business logic (allocation, import, export, auth, roster)
+prisma/         Schema, migrations, seed script
+scripts/        Setup, build, test, DB reset, create-admin
+tests/          Business-rule tests
+public/         Import templates (CSV)
+.github/        CI, CD, and create-admin workflows
+docs/           Project documentation
+```
+
+## Scripts
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the dev server |
+| `npm run build` | Production build |
+| `npm run build:full` | Install, generate, typecheck, lint, build |
+| `npm run start:prod` | Migrate, then start the built app |
+| `npm run lint` | ESLint |
+| `npm test` | Run the test suite (needs a database) |
+| `npm run db:seed` | Seed dev data |
+| `npm run db:reset` | Drop, migrate, reseed. Destroys data |
+| `npm run env:setup` | One-time local environment setup |
+
+## Contributing
+
+1. Branch from `main`.
+2. Run `npm run lint` and `npm test` before you push.
+3. Open a pull request. CI runs lint, typecheck, build, and tests against Postgres 16.
+
+Merging to `main` deploys to production once CI passes. See [docs/deployment.md](docs/deployment.md).
